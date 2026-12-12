@@ -13,7 +13,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { selectionLabel } from './config.js'
-import { callAdvisor, resolveAdvisorReply } from './advisor.js'
+import { callAdvisor, resolveAdvisorReply, usageAuditFields } from './advisor.js'
 import { pickPrompts } from './prompts.js'
 import { snapshotFor } from './history.js'
 import { deliverAdvice } from './inject.js'
@@ -46,7 +46,7 @@ export async function runOpeningPlan(
       return
     }
     const reply = outcome.reply
-    const usage = reply.usage === undefined ? {} : { inputTokens: reply.usage.inputTokens, outputTokens: reply.usage.outputTokens }
+    const usage = usageAuditFields(reply.usage)
     if (reply.detail.trim() === '') {
       await appendAudit({ time: new Date().toISOString(), session: agent.id, kind: 'plan', advisor: selectionLabel(selection), verdict: reply.kind, delivered: false })
       return

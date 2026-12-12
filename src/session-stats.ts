@@ -20,15 +20,18 @@ export interface SessionEvent {
   errorMessage?: string
   inputTokens?: number
   outputTokens?: number
+  cacheReadTokens?: number
+  cacheWriteTokens?: number
   detail?: string
 }
 
-export interface KindTotal { calls: number; inputTokens: number; outputTokens: number }
+export interface KindTotal { calls: number; inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number }
 
 export interface SessionStats {
   session: string
   events: SessionEvent[]
-  totals: { calls: number; inputTokens: number; outputTokens: number; byKind: Record<string, KindTotal> }
+  /** 计数互斥（dsh-llm 语义）：inputTokens 仅是未缓存输入，计费输入 = input + cacheRead + cacheWrite */
+  totals: { calls: number; inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number; byKind: Record<string, KindTotal> }
 }
 
 const TAIL_LINES = 200
@@ -38,7 +41,7 @@ export function sessionStatsPath(sessionId: string): string {
 }
 
 export function readSessionStats(sessionId: string, tail = 50): SessionStats {
-  const totals: SessionStats['totals'] = { calls: 0, inputTokens: 0, outputTokens: 0, byKind: {} }
+  const totals: SessionStats['totals'] = { calls: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, byKind: {} }
   const events: SessionEvent[] = []
   const file = sessionStatsPath(sessionId)
   if (existsSync(file)) {
@@ -48,13 +51,18 @@ export function readSessionStats(sessionId: string, tail = 50): SessionStats {
         const e = JSON.parse(line) as SessionEvent
         if (typeof e !== 'object' || e === null || typeof e.kind !== 'string') continue
         events.push(e)
+        const num = (v: unknown): number => typeof v === 'number' ? v : 0
         totals.calls += 1
-        totals.inputTokens += typeof e.inputTokens === 'number' ? e.inputTokens : 0
-        totals.outputTokens += typeof e.outputTokens === 'number' ? e.outputTokens : 0
-        const k = (totals.byKind[e.kind] ??= { calls: 0, inputTokens: 0, outputTokens: 0 })
+        totals.inputTokens += num(e.inputTokens)
+        totals.outputTokens += num(e.outputTokens)
+        totals.cacheReadTokens += num(e.cacheReadTokens)
+        totals.cacheWriteTokens += num(e.cacheWriteTokens)
+        const k = (totals.byKind[e.kind] ??= { calls: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 })
         k.calls += 1
-        k.inputTokens += typeof e.inputTokens === 'number' ? e.inputTokens : 0
-        k.outputTokens += typeof e.outputTokens === 'number' ? e.outputTokens : 0
+        k.inputTokens += num(e.inputTokens)
+        k.outputTokens += num(e.outputTokens)
+        k.cacheReadTokens += num(e.cacheReadTokens)
+        k.cacheWriteTokens += num(e.cacheWriteTokens)
       } catch { /* 坏行跳过 */ }
     }
   }

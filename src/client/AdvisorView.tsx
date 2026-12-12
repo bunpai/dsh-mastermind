@@ -13,12 +13,12 @@ import { useEffect, useRef, useState } from 'react'
 interface SessionEvent {
   time: string; kind: string; advisor?: string; verdict?: string; severity?: string
   delivered?: boolean; suppressedReason?: string; errorMessage?: string
-  inputTokens?: number; outputTokens?: number; detail?: string
+  inputTokens?: number; outputTokens?: number; cacheReadTokens?: number; cacheWriteTokens?: number; detail?: string
 }
 interface SessionPayload {
   enabled: boolean; override: boolean | null; globalEnabled: boolean
   events: SessionEvent[]
-  totals: { calls: number; inputTokens: number; outputTokens: number; byKind: Record<string, { calls: number; inputTokens: number; outputTokens: number }> }
+  totals: { calls: number; inputTokens: number; outputTokens: number; cacheReadTokens?: number; cacheWriteTokens?: number; byKind: Record<string, { calls: number; inputTokens: number; outputTokens: number; cacheReadTokens?: number; cacheWriteTokens?: number }> }
 }
 
 const KIND_LABEL: Record<string, string> = { plan: '📋 开场计划', followup: '🔧 卡点介入', consult: '🧭 主动咨询' }
@@ -93,10 +93,12 @@ export function AdvisorView({ sessionId }: { sessionId?: string }) {
     <p className='adv-sub'>{stateLine}</p>
     {t !== undefined && <div className='adv-stats'>
       <div className='adv-stat'><b>{t.calls}</b><span>调用次数</span></div>
-      <div className='adv-stat'><b>{fmtTokens(t.inputTokens)}</b><span>输入 tokens</span></div>
+      <div className='adv-stat'><b>{fmtTokens(t.inputTokens)}</b><span>输入 tokens（未缓存）</span></div>
+      <div className='adv-stat'><b>{fmtTokens(t.cacheReadTokens ?? 0)}</b><span>{'缓存读' + ((t.inputTokens + (t.cacheReadTokens ?? 0) + (t.cacheWriteTokens ?? 0)) > 0 ? ' · 命中率 ' + Math.round((t.cacheReadTokens ?? 0) / (t.inputTokens + (t.cacheReadTokens ?? 0) + (t.cacheWriteTokens ?? 0)) * 100) + '%' : '')}</span></div>
+      {(t.cacheWriteTokens ?? 0) > 0 && <div className='adv-stat'><b>{fmtTokens(t.cacheWriteTokens ?? 0)}</b><span>缓存写</span></div>}
       <div className='adv-stat'><b>{fmtTokens(t.outputTokens)}</b><span>输出 tokens</span></div>
       {Object.entries(t.byKind).map(([k, v]) =>
-        <div className='adv-stat' key={k}><b>{v.calls}</b><span>{(KIND_LABEL[k] ?? KIND_FALLBACK + ' ' + k) + ' · ' + fmtTokens(v.inputTokens + v.outputTokens)}</span></div>)}
+        <div className='adv-stat' key={k}><b>{v.calls}</b><span>{(KIND_LABEL[k] ?? KIND_FALLBACK + ' ' + k) + ' · ' + fmtTokens(v.inputTokens + v.outputTokens + (v.cacheReadTokens ?? 0) + (v.cacheWriteTokens ?? 0))}</span></div>)}
     </div>}
     {events.length === 0
       ? <div className='adv-empty'>{data === undefined ? '—' : '本会话还没有顾问调用记录'}</div>
@@ -109,7 +111,11 @@ export function AdvisorView({ sessionId }: { sessionId?: string }) {
             <span className='adv-meta'>{[e.advisor, e.delivered === false ? '未投递' : undefined, e.suppressedReason, e.errorMessage].filter(s => s !== undefined && s !== '').join(' · ')}</span>
             {e.detail !== undefined && e.detail !== '' && <div className='adv-detail'>{e.detail}</div>}
           </span>
-          <span className='adv-tokens'>{((e.inputTokens ?? 0) + (e.outputTokens ?? 0)) > 0 ? '↑' + fmtTokens(e.inputTokens ?? 0) + ' ↓' + fmtTokens(e.outputTokens ?? 0) : ''}</span>
+          <span className='adv-tokens'>{((e.inputTokens ?? 0) + (e.outputTokens ?? 0) + (e.cacheReadTokens ?? 0) + (e.cacheWriteTokens ?? 0)) > 0
+            ? '↑' + fmtTokens(e.inputTokens ?? 0)
+              + ((e.cacheReadTokens ?? 0) > 0 || (e.cacheWriteTokens ?? 0) > 0 ? ' 缓存' + fmtTokens(e.cacheReadTokens ?? 0) + ((e.cacheWriteTokens ?? 0) > 0 ? '+写' + fmtTokens(e.cacheWriteTokens ?? 0) : '') : '')
+              + ' ↓' + fmtTokens(e.outputTokens ?? 0)
+            : ''}</span>
         </div>)}
   </div>
 }

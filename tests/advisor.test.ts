@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseVerdict, resolveAdvisorReply, stripFirstLineDecoration } from '../src/advisor.js'
+import { callAdvisor, parseVerdict, resolveAdvisorReply, stripFirstLineDecoration, usageAuditFields } from '../src/advisor.js'
 
 type CallResult = { ok: true, text: string, finishKind?: string } | { ok: false, errorMessage: string }
 
@@ -88,5 +88,63 @@ describe('advisor 裁决解析（设计 §4）', () => {
     const reply = await resolveAdvisorReply(() => Promise.resolve({ ok: false, errorMessage: 'llm down' } as CallResult))
     expect(reply.ok).toBe(false)
     if (!reply.ok) expect(reply.errorMessage).toBe('llm down')
+  })
+})
+
+
+describe('usage 缓存字段捕获与整形', () => {
+  it('usageAuditFields：input/output 恒定落，缓存仅在上报时落（缺席 ≠ 0）', () => {
+    expect(usageAuditFields(undefined)).toEqual({})
+    expect(usageAuditFields({ inputTokens: 100, outputTokens: 20 }))
+      .toEqual({ inputTokens: 100, outputTokens: 20 })
+    expect(usageAuditFields({ inputTokens: 100, outputTokens: 20, cacheReadTokens: 5000 }))
+      .toEqual({ inputTokens: 100, outputTokens: 20, cacheReadTokens: 5000 })
+    expect(usageAuditFields({ inputTokens: 100, outputTokens: 20, cacheReadTokens: 5000, cacheWriteTokens: 300 }))
+      .toEqual({ inputTokens: 100, outputTokens: 20, cacheReadTokens: 5000, cacheWriteTokens: 300 })
+    // 0 是真实上报值（供应商给了口径但没命中）——必须保留而非缺席
+    expect(usageAuditFields({ inputTokens: 100, outputTokens: 20, cacheReadTokens: 0 }))
+      .toEqual({ inputTokens: 100, outputTokens: 20, cacheReadTokens: 0 })
+  })
+
+  /** 模拟 ctx.llm.stream 的最小异步迭代器 */
+  function fakeCtx(chunks: Record<string, unknown>[]) {
+    return {
+      llm: {
+        stream: () => (async function* () { for (const c of chunks) yield c })(),
+      },
+    } as never
+  }
+
+  const sel = { provider: 'p', model: 'm' } as never
+
+  it('callAdvisor：usage 帧带缓存字段 → 捕获进 usage 快照', async () => {
+    const ctx = fakeCtx([
+      { type: 'text-delta', text: 'CONTINUE' },
+      { type: 'usage', usage: { inputTokens: 355, outputTokens: 88, cacheReadTokens: 5120, cacheWriteTokens: 256 } },
+      { type: 'finish', reason: { kind: 'stop' } },
+    ])
+    const r = await callAdvisor(ctx, sel, 'sys', [] as never)
+    expect(r.ok).toBe(true)
+    if (r.ok) {
+      expect(r.usage?.inputTokens).toBe(355)
+      expect(r.usage?.outputTokens).toBe(88)
+      expect(r.usage?.cacheReadTokens).toBe(5120)
+      expect(r.usage?.cacheWriteTokens).toBe(256)
+    }
+  })
+
+  it('callAdvisor：usage 帧无缓存字段（旧端点）→ 缓存键缺席而非 0', async () => {
+    const ctx = fakeCtx([
+      { type: 'text-delta', text: 'CONTINUE' },
+      { type: 'usage', usage: { inputTokens: 355, outputTokens: 88 } },
+      { type: 'finish', reason: { kind: 'stop' } },
+    ])
+    const r = await callAdvisor(ctx, sel, 'sys', [] as never)
+    expect(r.ok).toBe(true)
+    if (r.ok) {
+      expect(r.usage?.inputTokens).toBe(355)
+      expect('cacheReadTokens' in (r.usage ?? {})).toBe(false)
+      expect('cacheWriteTokens' in (r.usage ?? {})).toBe(false)
+    }
   })
 })

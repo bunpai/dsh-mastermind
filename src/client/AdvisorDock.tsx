@@ -14,7 +14,7 @@ import { useEffect, useRef, useState } from 'react'
 interface SessionPayload {
   enabled: boolean
   override: boolean | null
-  totals: { calls: number; inputTokens: number; outputTokens: number }
+  totals: { calls: number; inputTokens: number; outputTokens: number; cacheReadTokens?: number; cacheWriteTokens?: number }
 }
 
 const styles = [
@@ -114,7 +114,7 @@ export function AdvisorDock({ sessionId }: { sessionId?: string }) {
 
   const on = data?.enabled ?? false
   const hasOverride = data?.override !== null && data?.override !== undefined
-  const tokens = (data?.totals.inputTokens ?? 0) + (data?.totals.outputTokens ?? 0)
+  const tokens = (data?.totals.inputTokens ?? 0) + (data?.totals.outputTokens ?? 0) + (data?.totals.cacheReadTokens ?? 0) + (data?.totals.cacheWriteTokens ?? 0)
   const title = draft
     ? (locked ? '顾问模式（全局）——被组合层 patch 锁死，不可改' : '顾问模式（全局开关）：新会话将按此状态启动')
     : '顾问模式：点击切换本会话开关' + (hasOverride ? '（会话覆盖，右键清覆盖回落全局）' : '（跟随全局设置）')

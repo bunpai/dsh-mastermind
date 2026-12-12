@@ -22,18 +22,20 @@ describe('readSessionStats', () => {
     const id = 'sess-1'
     mkdirSync(join(home, '.dsh', 'advisor'), { recursive: true })
     writeFileSync(sessionStatsPath(id), [
-      JSON.stringify({ time: '2026-11-20T08:00:00Z', session: id, kind: 'plan', verdict: 'ADJUST', inputTokens: 1400, outputTokens: 269 }),
+      JSON.stringify({ time: '2026-11-20T08:00:00Z', session: id, kind: 'plan', verdict: 'ADJUST', inputTokens: 1400, outputTokens: 269, cacheReadTokens: 5000, cacheWriteTokens: 300 }),
       'not json at all',
       JSON.stringify({ time: '2026-11-20T08:05:00Z', session: id, kind: 'followup', verdict: 'CONTINUE', suppressedReason: 'dedup' }),
-      JSON.stringify({ time: '2026-11-20T08:10:00Z', session: id, kind: 'consult', verdict: 'ADJUST', inputTokens: 800, outputTokens: 120 }),
+      JSON.stringify({ time: '2026-11-20T08:10:00Z', session: id, kind: 'consult', verdict: 'ADJUST', inputTokens: 800, outputTokens: 120, cacheReadTokens: 2100 }),
     ].join('\n'))
     const s = readSessionStats(id)
     expect(s.totals.calls).toBe(3)
     expect(s.totals.inputTokens).toBe(2200)
     expect(s.totals.outputTokens).toBe(389)
-    expect(s.totals.byKind.plan).toEqual({ calls: 1, inputTokens: 1400, outputTokens: 269 })
-    expect(s.totals.byKind.followup).toEqual({ calls: 1, inputTokens: 0, outputTokens: 0 })
-    expect(s.totals.byKind.consult.calls).toBe(1)
+    expect(s.totals.cacheReadTokens).toBe(7100)
+    expect(s.totals.cacheWriteTokens).toBe(300)
+    expect(s.totals.byKind.plan).toEqual({ calls: 1, inputTokens: 1400, outputTokens: 269, cacheReadTokens: 5000, cacheWriteTokens: 300 })
+    expect(s.totals.byKind.followup).toEqual({ calls: 1, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 })
+    expect(s.totals.byKind.consult).toEqual({ calls: 1, inputTokens: 800, outputTokens: 120, cacheReadTokens: 2100, cacheWriteTokens: 0 })
     expect(s.events).toHaveLength(3)
   })
 

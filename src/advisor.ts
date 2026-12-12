@@ -69,6 +69,23 @@ export function parseVerdict(raw: string): ParsedVerdict | undefined {
 export interface UsageSnapshot {
   readonly inputTokens: number
   readonly outputTokens: number
+  /** 缓存读/写与 inputTokens 互斥（dsh-llm TokenUsage 语义）：计费输入 = 三者之和。
+   *  仅供应商上报时存在——无缓存口径的端点（部分网关）字段缺席而非 0 */
+  readonly cacheReadTokens?: number
+  readonly cacheWriteTokens?: number
+}
+
+/** 审计/信封落字段的统一整形：input/output 恒定落，缓存字段有才落（缺席 ≠ 0） */
+export function usageAuditFields(usage: UsageSnapshot | undefined): {
+  inputTokens?: number, outputTokens?: number, cacheReadTokens?: number, cacheWriteTokens?: number
+} {
+  if (usage === undefined) return {}
+  return {
+    inputTokens: usage.inputTokens,
+    outputTokens: usage.outputTokens,
+    ...(usage.cacheReadTokens === undefined ? {} : { cacheReadTokens: usage.cacheReadTokens }),
+    ...(usage.cacheWriteTokens === undefined ? {} : { cacheWriteTokens: usage.cacheWriteTokens }),
+  }
 }
 
 export type AdvisorCallResult =
@@ -78,7 +95,7 @@ export type AdvisorCallResult =
 interface StreamChunk {
   readonly type?: string
   readonly text?: string
-  readonly usage?: { inputTokens?: number, outputTokens?: number }
+  readonly usage?: { inputTokens?: number, outputTokens?: number, cacheReadTokens?: number, cacheWriteTokens?: number }
   readonly reason?: { kind?: string, failure?: unknown }
 }
 
@@ -119,7 +136,12 @@ export async function callAdvisor(
         if (options.signal?.aborted === true) return { ok: false, errorMessage: '顾问调用被中止' }
         if (chunk.type === 'text-delta' && typeof chunk.text === 'string') text += chunk.text
         else if (chunk.type === 'usage' && chunk.usage !== undefined) {
-          usage = { inputTokens: chunk.usage.inputTokens ?? 0, outputTokens: chunk.usage.outputTokens ?? 0 }
+          usage = {
+            inputTokens: chunk.usage.inputTokens ?? 0,
+            outputTokens: chunk.usage.outputTokens ?? 0,
+            ...(chunk.usage.cacheReadTokens === undefined ? {} : { cacheReadTokens: chunk.usage.cacheReadTokens }),
+            ...(chunk.usage.cacheWriteTokens === undefined ? {} : { cacheWriteTokens: chunk.usage.cacheWriteTokens }),
+          }
         } else if (chunk.type === 'finish') {
           sawFinish = true
           const kind = chunk.reason?.kind ?? 'stop'

@@ -22,7 +22,7 @@ import type { Config } from './config-types.js'
 import { Trigger, type TriggerDecision } from './trigger.js'
 import { AdmissionGate, describeSuppression } from './guards.js'
 import { describeFailure, headTailSample, type FailureRecord } from './signals.js'
-import { callAdvisor, resolveAdvisorReply } from './advisor.js'
+import { callAdvisor, resolveAdvisorReply, usageAuditFields } from './advisor.js'
 import { pickPrompts } from './prompts.js'
 import { snapshotFor } from './history.js'
 import { deliverAdvice } from './inject.js'
@@ -199,7 +199,7 @@ export async function runFollowup(
       return false
     }
     const reply = outcome.reply
-    const usage = reply.usage === undefined ? {} : { inputTokens: reply.usage.inputTokens, outputTokens: reply.usage.outputTokens }
+    const usage = usageAuditFields(reply.usage)
     if (reply.kind === 'CONTINUE') {
       // 设计 §4：CONTINUE 零注入
       await appendAudit({ time: new Date().toISOString(), session: agent.id, kind: 'followup', advisor: selectionLabel(selection), verdict: 'CONTINUE', severity: reply.severity, delivered: false, ...usage })

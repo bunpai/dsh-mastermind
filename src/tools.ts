@@ -13,7 +13,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { ContentBlock, TextBlock } from '@deepseek-ai/dsh-llm'
-import { callAdvisor, resolveAdvisorReply } from './advisor.js'
+import { callAdvisor, resolveAdvisorReply, usageAuditFields } from './advisor.js'
 import { selectionLabel } from './config.js'
 import type { Config } from './config-types.js'
 import type { AgentRuntime, RuntimeRegistry } from './runtime.js'
@@ -34,6 +34,8 @@ export interface ConsultValue {
   finishKind?: string
   inputTokens?: number
   outputTokens?: number
+  cacheReadTokens?: number
+  cacheWriteTokens?: number
   consultationsLeft?: number
 }
 
@@ -93,6 +95,8 @@ export function createConsultTool(
           finishKind: { type: 'string' },
           inputTokens: { type: 'number' },
           outputTokens: { type: 'number' },
+          cacheReadTokens: { type: 'number' },
+          cacheWriteTokens: { type: 'number' },
           consultationsLeft: { type: 'number' },
         },
       },
@@ -148,14 +152,14 @@ export function createConsultTool(
       const suffixed = `${guidance}\n(consultations left: ${state.consultLeft})`
       await appendAudit({ time: new Date().toISOString(), session: agent.id, kind: 'consult', advisor: selectionLabel(selection),
         verdict: reply.kind, severity: reply.severity, parseRetries: reply.parseRetries, fellBack: reply.fellBack,
-        ...(reply.usage === undefined ? {} : { inputTokens: reply.usage.inputTokens, outputTokens: reply.usage.outputTokens }),
+        ...usageAuditFields(reply.usage),
         detail: reply.detail.slice(0, 400) })
       return {
         ok: true,
         advisorModel: selectionLabel(selection),
         guidance: suffixed,
         finishKind: reply.finishKind,
-        ...(reply.usage === undefined ? {} : { inputTokens: reply.usage.inputTokens, outputTokens: reply.usage.outputTokens }),
+        ...usageAuditFields(reply.usage),
         consultationsLeft: state.consultLeft,
       } satisfies ConsultValue
     },
